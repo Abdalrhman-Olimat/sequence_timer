@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
 import 'services/timer_service.dart';
+import 'models/app_settings.dart';
 import 'screens/home_screen.dart';
 
 void main() {
@@ -12,8 +13,11 @@ class SequenceTimerApp extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    return ChangeNotifierProvider(
-      create: (context) => TimerService(),
+    return MultiProvider(
+      providers: [
+        ChangeNotifierProvider(create: (context) => TimerService()),
+        ChangeNotifierProvider(create: (context) => AppSettings()),
+      ],
       child: MaterialApp(
         title: 'Sequence Timer',
         theme: ThemeData(

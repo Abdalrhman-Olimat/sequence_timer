@@ -6,6 +6,7 @@ import '../services/timer_service.dart';
 import '../services/audio_service.dart';
 import 'group_detail_screen.dart';
 import 'active_timer_screen.dart';
+import 'settings_screen.dart';
 
 /// Home screen displaying list of timer groups
 class HomeScreen extends StatefulWidget {
@@ -112,6 +113,17 @@ class _HomeScreenState extends State<HomeScreen> {
         title: const Text('Sequence Timer'),
         backgroundColor: Theme.of(context).colorScheme.inversePrimary,
         actions: [
+          // Settings button
+          IconButton(
+            icon: const Icon(Icons.settings),
+            onPressed: () {
+              Navigator.push(
+                context,
+                MaterialPageRoute(builder: (context) => const SettingsScreen()),
+              );
+            },
+            tooltip: 'Settings',
+          ),
           // Test sound button for debugging
           IconButton(
             icon: const Icon(Icons.volume_up),

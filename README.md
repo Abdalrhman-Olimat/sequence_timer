@@ -41,8 +41,8 @@ The app includes three main screens:
 
 1. **Clone or download the project**
    ```bash
-   git clone <repository-url>
-   cd sequence_timer
+   git clone https://github.com/Abdalrhman-Olimat/sequence_timer_app
+   cd sequence_timer_app
    ```
 
 2. **Install Flutter dependencies**

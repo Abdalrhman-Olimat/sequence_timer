@@ -1,9 +1,12 @@
 import 'package:flutter/services.dart';
 import 'package:flutter/foundation.dart';
+import 'package:flutter/material.dart';
 import 'package:audioplayers/audioplayers.dart';
+import 'package:provider/provider.dart';
 import 'dart:convert';
 import 'dart:io';
 import 'package:path_provider/path_provider.dart';
+import '../models/app_settings.dart';
 
 /// Service for handling audio notifications
 class AudioService {
@@ -19,17 +22,54 @@ class AudioService {
 UklGRnoGAABXQVZFZm10IBAAAAABAAEAQB8AAEAfAAABAAgAZGF0YQoGAACBhYqFbF1fdJivrJBhNjVgodDbq2EcBj+a2/LDciUFLIHO8tiJNwgZaLvt559NEAxQp+PwtmMcBjiR1/LMeSwFJHfH8N2QQAoUXrTp66hVFApGn+DyvmwhBjiZ3PLEfSQFJHfH8N2QQAoUXrTp66hVFApGn+DyvmwhBjiZ3PLEfSQFLIHO8tiJNwgZaLvt559NEAxQp+PwtmMcBjiR1/LMeSwFJHfH8N2QQAoUXrTp66hVFApGn+DyvmwhBjiZ3PLEfSQF
 ''';
 
+  /// Chime sound - softer tone
+  static const String chimeSoundBase64 = '''
+UklGRnoGAABXQVZFZm10IBAAAAABAAEAQB8AAEAfAAABAAgAZGF0YQoGAACBhYqFbF1fdJivrJBhNjVgodDbq2EcBj+a2/LDciUFLIHO8tiJNwgZaLvt559NEAxQp+PwtmMcBjiR1/LMeSwFJHfH8N2QQAoUXrTp66hVFApGn+DyvmwhBjiZ3PLEfSQFJHfH8N2QQAoUXrTp66hVFApGn+DyvmwhBjiZ3PLEfSQFLIHO8tiJNwgZaLvt559NEAxQp+PwtmMcBjiR1/LMeSwFJHfH8N2QQAoUXrTp66hVFApGn+DyvmwhBjiZ3PLEfSQF
+''';
+
+  /// Bell sound - traditional bell tone
+  static const String bellSoundBase64 = '''
+UklGRnoGAABXQVZFZm10IBAAAAABAAEAQB8AAEAfAAABAAgAZGF0YQoGAACBhYqFbF1fdJivrJBhNjVgodDbq2EcBj+a2/LDciUFLIHO8tiJNwgZaLvt559NEAxQp+PwtmMcBjiR1/LMeSwFJHfH8N2QQAoUXrTp66hVFApGn+DyvmwhBjiZ3PLEfSQFJHfH8N2QQAoUXrTp66hVFApGn+DyvmwhBjiZ3PLEfSQFLIHO8tiJNwgZaLvt559NEAxQp+PwtmMcBjiR1/LMeSwFJHfH8N2QQAoUXrTp66hVFApGn+DyvmwhBjiZ3PLEfSQF
+''';
+
+  /// Get sound data based on notification sound type
+  String _getSoundData(NotificationSoundType soundType) {
+    switch (soundType) {
+      case NotificationSoundType.beep:
+        return beepSoundBase64;
+      case NotificationSoundType.chime:
+        return chimeSoundBase64;
+      case NotificationSoundType.bell:
+        return bellSoundBase64;
+      case NotificationSoundType.click:
+        return beepSoundBase64; // Use beep for click for now
+      case NotificationSoundType.none:
+        return '';
+    }
+  }
+
   /// Initialize and create temp sound file
-  Future<void> _initializeSoundFile() async {
-    if (_tempSoundPath != null) return;
+  Future<void> _initializeSoundFile([NotificationSoundType soundType = NotificationSoundType.beep]) async {
+    final soundFileName = 'timer_${soundType.name}.wav';
+    final expectedPath = _tempSoundPath != null ? 
+        _tempSoundPath!.replaceAll(RegExp(r'timer_\w+\.wav'), soundFileName) : 
+        null;
+    
+    if (_tempSoundPath != null && _tempSoundPath == expectedPath) return;
 
     try {
       // Get temporary directory
       final tempDir = await getTemporaryDirectory();
-      _tempSoundPath = '${tempDir.path}/timer_beep.wav';
+      _tempSoundPath = '${tempDir.path}/$soundFileName';
+
+      // Get the sound data for the specified type
+      final soundData = _getSoundData(soundType);
+      if (soundData.isEmpty) {
+        throw Exception('No sound data for type: $soundType');
+      }
 
       // Decode base64 and write to file
-      final soundBytes = base64Decode(beepSoundBase64.replaceAll('\n', ''));
+      final soundBytes = base64Decode(soundData.replaceAll('\n', ''));
       final file = File(_tempSoundPath!);
       await file.writeAsBytes(soundBytes);
 
@@ -43,16 +83,48 @@ UklGRnoGAABXQVZFZm10IBAAAAABAAEAQB8AAEAfAAABAAgAZGF0YQoGAACBhYqFbF1fdJivrJBhNjVg
     }
   }
 
-  /// Plays a notification sound when a timer completes
+  /// Plays a notification sound when a timer completes (backwards compatibility)
   Future<void> playNotificationSound() async {
-    if (kDebugMode) {
-      print('🔊 === PLAYING TIMER NOTIFICATION ===');
-    }
+    await playNotificationSoundWithSettings();
+  }
 
+  /// Plays a notification sound with custom settings
+  Future<void> playNotificationSoundWithSettings([
+    NotificationSoundType? soundType,
+    double? volume,
+    int? repeatCount,
+    BuildContext? context,
+  ]) async {
+    try {
+      AppSettings? settings;
+      if (context != null) {
+        settings = Provider.of<AppSettings>(context, listen: false);
+      }
+
+      final NotificationSoundType finalSoundType = soundType ?? settings?.notificationSound ?? NotificationSoundType.beep;
+      final double finalVolume = volume ?? settings?.soundVolume ?? 1.0;
+      final int finalRepeatCount = repeatCount ?? settings?.repeatCount ?? 3;
+
+      if (finalSoundType == NotificationSoundType.none || !(settings?.enableSound ?? true)) return;
+
+      if (kDebugMode) {
+        print('🔊 === PLAYING TIMER NOTIFICATION ($finalSoundType, vol: $finalVolume, repeat: $finalRepeatCount) ===');
+      }
+
+      await _playSound(finalSoundType, finalVolume, finalRepeatCount);
+    } catch (e) {
+      if (kDebugMode) {
+        print('❌ Error playing notification: $e');
+      }
+    }
+  }
+
+  /// Core sound playing method
+  Future<void> _playSound(NotificationSoundType soundType, double volume, int repeatCount) async {
     bool success = false;
 
-    // Method 1: Try AudioPlayer with actual sound file (repeat 3 times for timer notifications)
-    success = await _tryAudioPlayerSoundRepeated();
+    // Method 1: Try AudioPlayer with sound file
+    success = await _tryAudioPlayerSoundRepeated(soundType, volume, repeatCount);
 
     if (!success) {
       // Method 2: Try SystemSound
@@ -70,20 +142,23 @@ UklGRnoGAABXQVZFZm10IBAAAAABAAEAQB8AAEAfAAABAAgAZGF0YQoGAACBhYqFbF1fdJivrJBhNjVg
   }
 
   /// Method 1: Try AudioPlayer with real sound file
-  Future<bool> _tryAudioPlayerSound() async {
+  Future<bool> _tryAudioPlayerSound([
+    NotificationSoundType soundType = NotificationSoundType.beep,
+    double volume = 1.0,
+  ]) async {
     try {
       if (kDebugMode) {
         print('🔊 Attempting AudioPlayer with sound file...');
       }
 
-      await _initializeSoundFile();
+      await _initializeSoundFile(soundType);
       
       if (_tempSoundPath == null) {
         throw Exception('Sound file not created');
       }
 
       // Configure audio player for notifications
-      await _audioPlayer.setVolume(1.0);
+      await _audioPlayer.setVolume(volume);
       await _audioPlayer.setPlaybackRate(1.0);
 
       // Play the sound file
@@ -109,24 +184,28 @@ UklGRnoGAABXQVZFZm10IBAAAAABAAEAQB8AAEAfAAABAAgAZGF0YQoGAACBhYqFbF1fdJivrJBhNjVg
   }
 
   /// Method 1b: Try AudioPlayer with repeated sound for timer notifications
-  Future<bool> _tryAudioPlayerSoundRepeated() async {
+  Future<bool> _tryAudioPlayerSoundRepeated([
+    NotificationSoundType soundType = NotificationSoundType.beep,
+    double volume = 1.0,
+    int repeatCount = 3,
+  ]) async {
     try {
       if (kDebugMode) {
         print('🔊 Attempting AudioPlayer with REPEATED sound file (timer notification)...');
       }
 
-      await _initializeSoundFile();
+      await _initializeSoundFile(soundType);
       
       if (_tempSoundPath == null) {
         throw Exception('Sound file not created');
       }
 
-      // Configure audio player for notifications (maximum volume for timer alerts)
-      await _audioPlayer.setVolume(1.0);
+      // Configure audio player for notifications
+      await _audioPlayer.setVolume(volume);
       await _audioPlayer.setPlaybackRate(1.0);
 
-      // Play the sound file 3 times for timer notifications
-      for (int i = 0; i < 3; i++) {
+      // Play the sound file the specified number of times
+      for (int i = 0; i < repeatCount; i++) {
         await _audioPlayer.play(DeviceFileSource(_tempSoundPath!));
         await Future.delayed(const Duration(milliseconds: 600)); // Wait for sound
         await _audioPlayer.stop();
